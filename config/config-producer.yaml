@@ -1,0 +1,21 @@
+aws:
+  region: us-west-2
+  # Remove endpoint for AWS QA (uses default AWS endpoints)
+  # endpoint: 
+  # Use AWS credentials from environment/profile
+  # access_key: 
+  # secret_key: 
+
+kinesis:
+  stream_name: sticky-experiment-stream
+
+producer:
+  # Number of messages to send per batch
+  batch_size: 50
+  # Delay between batches in milliseconds
+  batch_delay_ms: 100
+  # Total messages to send (0 for infinite)
+  total_messages: 0
+  # Number of shards (used for partition key distribution)
+  num_shards: 10
+

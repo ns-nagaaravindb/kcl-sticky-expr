@@ -1,0 +1,40 @@
+aws:
+  region: us-west-2
+  # Remove endpoint for AWS QA (uses default AWS endpoints)
+  # endpoint: 
+  # Use AWS credentials from environment/profile
+  # access_key: 
+  # secret_key: 
+
+kinesis:
+  stream_name: sticky-experiment-stream
+
+consumer:
+  # KCL application name (used for DynamoDB lease table)
+  application_name: sticky-kcl-consumer
+  
+  # Unique identifier for this consumer worker
+  worker_id: consumer-3
+  
+  # ===== RECORD PROCESSING CONFIGURATION =====
+  max_records: 100
+  call_process_records_even_for_empty_list: true
+  idle_time_between_reads_in_millis: 10000
+  
+  # ===== LEASE CONFIGURATION =====
+  enable_lease_stealing: true
+  max_leases_for_worker: 10
+  max_leases_to_steal_at_one_time: 1
+  shard_sync_interval_millis: 30000
+  lease_stealing_interval_millis: 30000
+  failover_time_millis: 1200000
+  lease_refresh_wait_time_millis: 90000
+  
+  # ===== CHECKPOINT CONFIGURATION =====
+  checkpoint_frequency_count: 10
+  checkpoint_frequency_millis: 1000
+  
+  # ===== PARENT/CHILD SHARD PROCESSING =====
+  process_parent_shard_before_children: false
+  total_num_pods: 3
+
