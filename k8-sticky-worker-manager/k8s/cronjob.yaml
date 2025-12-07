@@ -1,0 +1,62 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: sticky-worker-manager
+  namespace: default
+spec:
+  # Run every 5 minutes (configurable)
+  schedule: "*/5 * * * *"
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  concurrencyPolicy: Forbid  # Don't run concurrent jobs
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: sticky-worker-manager
+        spec:
+          serviceAccountName: sticky-worker-manager
+          restartPolicy: OnFailure
+          containers:
+          - name: manager
+            image: sticky-worker-manager:latest
+            imagePullPolicy: IfNotPresent
+            command:
+            - /app/sticky-worker-manager
+            - --config=/etc/config/config.yaml
+            resources:
+              requests:
+                memory: "128Mi"
+                cpu: "100m"
+              limits:
+                memory: "256Mi"
+                cpu: "200m"
+            env:
+            - name: AWS_REGION
+              valueFrom:
+                configMapKeyRef:
+                  name: sticky-worker-manager-config
+                  key: aws.region
+                  optional: true
+            # Uncomment if using AWS credentials from secrets
+            # - name: AWS_ACCESS_KEY_ID
+            #   valueFrom:
+            #     secretKeyRef:
+            #       name: aws-credentials
+            #       key: access-key-id
+            # - name: AWS_SECRET_ACCESS_KEY
+            #   valueFrom:
+            #     secretKeyRef:
+            #       name: aws-credentials
+            #       key: secret-access-key
+            volumeMounts:
+            - name: config
+              mountPath: /etc/config
+              readOnly: true
+          volumes:
+          - name: config
+            configMap:
+              name: sticky-worker-manager-config
+
+

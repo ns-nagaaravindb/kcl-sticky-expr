@@ -23,11 +23,11 @@ consumer:
   
   # ===== LEASE CONFIGURATION =====
   enable_lease_stealing: true
-  max_leases_for_worker: 10
+  max_leases_for_worker: 5
   max_leases_to_steal_at_one_time: 1
   shard_sync_interval_millis: 30000
   lease_stealing_interval_millis: 30000
-  failover_time_millis: 1200000
+  failover_time_millis: 120000
   lease_refresh_wait_time_millis: 90000
   
   # ===== CHECKPOINT CONFIGURATION =====

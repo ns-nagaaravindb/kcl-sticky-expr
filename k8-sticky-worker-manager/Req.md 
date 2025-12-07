@@ -1,0 +1,15 @@
+Phase 1: 
+1. K8 cron job trigger configurable interval based on configmap 
+2. Job should do the following requirements 
+    i)its should get the stateful set number of worker details and number fo shards from KDS (stateful set name and kds details should confugrable via configmap)
+    ii) based on the worker and shards info, it should assign the mapping such a way that it should distribute the shards even manner
+    iii) if there is conflict . there is not enough worker to assign shards as max_lease per_worker reached already then it should raise alerts (for now error logs is enough)
+    iv) monitor dynamoddb db table for even shards distriution .if not job should manage the shard shuch a way that shard should be evenly distributed 
+
+
+
+3. use go lang 
+4. maintain assigmnet the stae maping in another dynamo table , so that rebalance should be invoked only if required. exitng assigned shards should have limited distrubances 
+
+Phase 2 :
+should be able to run the script for the above functuinality without kubernetes locally (make file cmd) and refer /Users/nagaaravindb/code/poc/kcl-sticky-expr/scripts/list-sticky-shards-qa.sh for configuration 

@@ -25,7 +25,7 @@ display_status() {
     
     aws dynamodb scan \
         --table-name "$TABLE_NAME" \
-        --projection-expression "ShardID,Sticky,AssignedTo,Checkpoint" \
+        --projection-expression "ShardID,StickyOwner,AssignedTo,Checkpoint" \
         --region "$REGION" \
         --profile "$AWS_PROFILE" \
         --output json > "$OUTPUT_FILE" 2>&1
@@ -53,10 +53,9 @@ display_status() {
         return 0
     fi
     
-    # Count by sticky status (handle null values properly)
-    STICKY_10=$(jq '[.Items[] | select(has("Sticky") and .Sticky.N == "10")] | length' "$OUTPUT_FILE" 2>/dev/null || echo "0")
-    STICKY_20=$(jq '[.Items[] | select(has("Sticky") and .Sticky.N == "20")] | length' "$OUTPUT_FILE" 2>/dev/null || echo "0")
-    STICKY_NORMAL=$(jq '[.Items[] | select((has("Sticky") | not) or .Sticky.N == "-1" or .Sticky.N == "0")] | length' "$OUTPUT_FILE" 2>/dev/null || echo "0")
+    # Count by sticky status
+    STICKY_COUNT=$(jq '[.Items[] | select(has("StickyOwner") and .StickyOwner.S != "")] | length' "$OUTPUT_FILE" 2>/dev/null || echo "0")
+    NORMAL_COUNT=$(jq '[.Items[] | select((has("StickyOwner") | not) or .StickyOwner.S == "")] | length' "$OUTPUT_FILE" 2>/dev/null || echo "0")
     
     # Count by assignment
     ASSIGNED=$(jq '[.Items[] | select(has("AssignedTo") and .AssignedTo.S != "")] | length' "$OUTPUT_FILE" 2>/dev/null || echo "0")
@@ -64,9 +63,8 @@ display_status() {
     
     echo "📊 Summary:"
     echo "   Total Shards: $TOTAL_SHARDS"
-    echo "   ├─ Sticky=10 (pinned): $STICKY_10"
-    echo "   ├─ Sticky=20 (release): $STICKY_20"
-    echo "   ├─ Normal (rebalancing): $STICKY_NORMAL"
+    echo "   ├─ Sticky (pinned): $STICKY_COUNT"
+    echo "   ├─ Normal (rebalancing): $NORMAL_COUNT"
     echo "   ├─ Assigned: $ASSIGNED"
     echo "   └─ Unassigned: $UNASSIGNED"
     echo ""
@@ -85,14 +83,25 @@ display_status() {
             
             echo "   $worker: $SHARD_COUNT shard(s)"
             
-            # Print each shard ID with tree formatting
+            # Print each shard ID with tree formatting and sticky indicator
             SHARD_NUM=0
             while IFS= read -r shard_id; do
                 SHARD_NUM=$((SHARD_NUM + 1))
+                STICKY_OWNER=$(jq -r ".Items[] | select(.ShardID.S == \"$shard_id\") | .StickyOwner.S // \"\"" "$OUTPUT_FILE" 2>/dev/null)
+                
+                STICKY_INDICATOR=""
+                if [ -n "$STICKY_OWNER" ]; then
+                    if [ "$STICKY_OWNER" == "$worker" ]; then
+                        STICKY_INDICATOR=" (🔒 Sticky)"
+                    else
+                        STICKY_INDICATOR=" (⚠️ Sticky to $STICKY_OWNER)"
+                    fi
+                fi
+                
                 if [ $SHARD_NUM -eq $SHARD_COUNT ]; then
-                    echo "      └─ $shard_id"
+                    echo "      └─ $shard_id$STICKY_INDICATOR"
                 else
-                    echo "      ├─ $shard_id"
+                    echo "      ├─ $shard_id$STICKY_INDICATOR"
                 fi
             done <<< "$SHARDS"
             echo ""
@@ -110,42 +119,21 @@ display_status() {
             UNASSIGNED_NUM=0
             while IFS= read -r shard_id; do
                 UNASSIGNED_NUM=$((UNASSIGNED_NUM + 1))
+                STICKY_OWNER=$(jq -r ".Items[] | select(.ShardID.S == \"$shard_id\") | .StickyOwner.S // \"\"" "$OUTPUT_FILE" 2>/dev/null)
+                
+                STICKY_INDICATOR=""
+                if [ -n "$STICKY_OWNER" ]; then
+                    STICKY_INDICATOR=" (🔒 Sticky to $STICKY_OWNER)"
+                fi
+
                 if [ $UNASSIGNED_NUM -eq $UNASSIGNED_COUNT ]; then
-                    echo "      └─ $shard_id"
+                    echo "      └─ $shard_id$STICKY_INDICATOR"
                 else
-                    echo "      ├─ $shard_id"
+                    echo "      ├─ $shard_id$STICKY_INDICATOR"
                 fi
             done <<< "$UNASSIGNED_SHARDS"
         fi
         echo ""
-    fi
-    
-    # Show sticky shards
-    if [ "$STICKY_10" -gt 0 ] || [ "$STICKY_20" -gt 0 ]; then
-        echo "🔒 Sticky Shards:"
-        echo ""
-        
-        if [ "$STICKY_10" -gt 0 ]; then
-            echo "   Sticky=10 (Pinned):"
-            STICKY_10_LIST=$(jq -r '.Items[] | select(has("Sticky") and .Sticky.N == "10") | "   ├─ \(.ShardID.S) → \(if has("AssignedTo") and .AssignedTo.S != "" then .AssignedTo.S else "unassigned" end)"' "$OUTPUT_FILE" 2>/dev/null)
-            if [ -n "$STICKY_10_LIST" ]; then
-                echo "$STICKY_10_LIST"
-            else
-                echo "   (error reading sticky=10 shards)"
-            fi
-            echo ""
-        fi
-        
-        if [ "$STICKY_20" -gt 0 ]; then
-            echo "   Sticky=20 (Release Signal):"
-            STICKY_20_LIST=$(jq -r '.Items[] | select(has("Sticky") and .Sticky.N == "20") | "   ├─ \(.ShardID.S) → \(if has("AssignedTo") and .AssignedTo.S != "" then .AssignedTo.S else "unassigned" end)"' "$OUTPUT_FILE" 2>/dev/null)
-            if [ -n "$STICKY_20_LIST" ]; then
-                echo "$STICKY_20_LIST"
-            else
-                echo "   (error reading sticky=20 shards)"
-            fi
-            echo ""
-        fi
     fi
     
     echo "═══════════════════════════════════════════════════════════════"
@@ -162,4 +150,3 @@ while true; do
     display_status
     sleep "$REFRESH_INTERVAL"
 done
-

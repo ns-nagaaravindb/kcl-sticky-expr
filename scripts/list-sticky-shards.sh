@@ -39,14 +39,12 @@ display_status() {
     echo ""
     
     # Count by sticky status
-    STICKY_10=$(echo "$DATA" | jq '[.Items[] | select(has("Sticky") and .Sticky.N == "10")] | length')
-    STICKY_20=$(echo "$DATA" | jq '[.Items[] | select(has("Sticky") and .Sticky.N == "20")] | length')
-    STICKY_NORMAL=$(echo "$DATA" | jq '[.Items[] | select((has("Sticky") | not) or .Sticky.N == "-1" or .Sticky.N == "0")] | length')
+    STICKY_COUNT=$(echo "$DATA" | jq '[.Items[] | select(has("StickyOwner") and .StickyOwner.S != "")] | length')
+    NORMAL_COUNT=$(echo "$DATA" | jq '[.Items[] | select((has("StickyOwner") | not) or .StickyOwner.S == "")] | length')
     
     echo "   Breakdown by Sticky Status:"
-    echo "   ├─ Sticky=10 (pinned): $STICKY_10"
-    echo "   ├─ Sticky=20 (release): $STICKY_20"
-    echo "   └─ Normal (rebalancing): $STICKY_NORMAL"
+    echo "   ├─ Sticky (pinned): $STICKY_COUNT"
+    echo "   └─ Normal (rebalancing): $NORMAL_COUNT"
     echo ""
     
     # Count by assignment
@@ -75,28 +73,16 @@ display_status() {
     # Display detailed list (sorted by ShardID)
     echo "$DATA" | jq -r '.Items | sort_by(.ShardID.S) | .[] | 
         "ShardID: \(.ShardID.S // "N/A")
-        ├─ Sticky: \(if has("Sticky") and .Sticky.N != null then .Sticky.N else "not set (normal)" end)
-        ├─ AssignedTo: \(.AssignedTo.S // "unassigned")
-        └─ Checkpoint: \(.Checkpoint.S // "none")
+        \(to_entries | map(select(.key != "ShardID") | "├─ \(.key): \(.value | to_entries[0].value)") | join("\n        "))
         "' 2>/dev/null || echo "   (error reading shard details)"
     
     echo ""
     
     # Show sticky shards grouped
-    if [ "$STICKY_10" -gt 0 ] || [ "$STICKY_20" -gt 0 ]; then
+    if [ "$STICKY_COUNT" -gt 0 ]; then
         echo "🔒 Sticky Shards Summary:"
         echo ""
-        
-        if [ "$STICKY_10" -gt 0 ]; then
-            echo "   Sticky=10 (Pinned):"
-            echo "$DATA" | jq -r '.Items | sort_by(.ShardID.S) | .[] | select(has("Sticky") and .Sticky.N == "10") | "   ├─ \(.ShardID.S) → \(.AssignedTo.S // "unassigned")"'
-        fi
-        
-        if [ "$STICKY_20" -gt 0 ]; then
-            echo ""
-            echo "   Sticky=20 (Release Signal):"
-            echo "$DATA" | jq -r '.Items | sort_by(.ShardID.S) | .[] | select(has("Sticky") and .Sticky.N == "20") | "   ├─ \(.ShardID.S) → \(.AssignedTo.S // "unassigned")"'
-        fi
+        echo "$DATA" | jq -r '.Items | sort_by(.ShardID.S) | .[] | select(has("StickyOwner") and .StickyOwner.S != "") | "   ├─ \(.ShardID.S) → \(.StickyOwner.S) (Assigned: \(.AssignedTo.S // "unassigned"))"'
         echo ""
     fi
 }
@@ -104,7 +90,6 @@ display_status() {
 # Scan table and get all shards
 DATA=$(aws dynamodb scan \
     --table-name "$TABLE_NAME" \
-    --projection-expression "ShardID,Sticky,AssignedTo,Checkpoint" \
     --region "$REGION" \
     --profile "$AWS_PROFILE" \
     --output json 2>/dev/null)
@@ -116,6 +101,3 @@ if [ $? -ne 0 ]; then
 else
     display_status "$DATA"
 fi
-
-
-

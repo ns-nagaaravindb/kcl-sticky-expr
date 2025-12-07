@@ -1,0 +1,19 @@
+bin/
+*.log
+*.out
+coverage.out
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Sensitive files
+k8s/secret.yaml
+config/*-secret.yaml
+
+# Local config overrides
+config/local-*.yaml
+
+

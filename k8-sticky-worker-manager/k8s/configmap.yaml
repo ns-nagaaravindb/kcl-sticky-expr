@@ -1,0 +1,33 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sticky-worker-manager-config
+  namespace: default
+data:
+  config.yaml: |
+    kubernetes:
+      namespace: default
+      statefulSetName: kinesis-consumer
+      inCluster: true
+    
+    kinesis:
+      streamName: my-kinesis-stream
+      region: us-east-1
+    
+    dynamodb:
+      checkpointTableName: KinesisCheckpoint
+      assignmentTableName: KinesisStickyAssignments
+      region: us-east-1
+    
+    manager:
+      maxLeasesPerWorker: 10
+      rebalanceThreshold: 0.2  # 20% imbalance triggers rebalance
+      dryRun: false
+    
+    aws:
+      region: us-east-1
+      # Credentials should be provided via IAM role or environment variables
+      accessKeyId: ""
+      secretAccessKey: ""
+
+

@@ -1,7 +1,7 @@
 #!/bin/bash
 
-# Script to batch set sticky values for multiple shards
-# Usage: ./batch-set-sticky.sh <sticky_value> <shard_id1> [shard_id2] [shard_id3] ...
+# Script to batch set sticky owner for multiple shards
+# Usage: ./batch-set-sticky.sh <worker_id|NONE> <shard_id1> [shard_id2] [shard_id3] ...
 
 set -e
 
@@ -13,36 +13,28 @@ TABLE_NAME="${APPLICATION_NAME}"
 
 # Check arguments
 if [ -z "$1" ] || [ -z "$2" ]; then
-    echo "❌ Error: Sticky value and at least one shard ID are required"
+    echo "❌ Error: Worker ID and at least one shard ID are required"
     echo ""
-    echo "Usage: $0 <sticky_value> <shard_id1> [shard_id2] [shard_id3] ..."
+    echo "Usage: $0 <worker_id|NONE> <shard_id1> [shard_id2] [shard_id3] ..."
     echo ""
-    echo "Sticky Values:"
-    echo "  -1 or 0  - Normal behavior (allow rebalancing)"
-    echo "  10       - Sticky (pin shard to assigned worker)"
-    echo "  20       - Release signal (worker will gracefully release)"
+    echo "Arguments:"
+    echo "  worker_id  - The worker ID to pin the shards to (or 'NONE' to un-stick)"
+    echo "  shard_idN  - List of shard IDs to update"
     echo ""
     echo "Examples:"
-    echo "  $0 10 shardId-000000000000 shardId-000000000001"
-    echo "  $0 0 shardId-000000000000 shardId-000000000001 shardId-000000000002"
+    echo "  $0 consumer-1 shardId-000000000000 shardId-000000000001"
+    echo "  $0 NONE shardId-000000000000 shardId-000000000001"
     echo ""
     exit 1
 fi
 
-STICKY_VALUE="$1"
-shift # Remove sticky value from arguments, remaining are shard IDs
-
-# Validate sticky value
-if [ "$STICKY_VALUE" != "-1" ] && [ "$STICKY_VALUE" != "0" ] && [ "$STICKY_VALUE" != "10" ] && [ "$STICKY_VALUE" != "20" ]; then
-    echo "❌ Error: Invalid sticky value: $STICKY_VALUE"
-    echo "Valid values: -1, 0, 10, or 20"
-    exit 1
-fi
+WORKER_ID="$1"
+shift # Remove worker_id from arguments, remaining are shard IDs
 
 SHARD_IDS=("$@")
 TOTAL_SHARDS=${#SHARD_IDS[@]}
 
-echo "🔧 Batch setting sticky value: $STICKY_VALUE"
+echo "🔧 Batch setting sticky owner: $WORKER_ID"
 echo "   Table: $TABLE_NAME"
 echo "   Total Shards: $TOTAL_SHARDS"
 echo "   AWS Profile: $AWS_PROFILE"
@@ -57,14 +49,26 @@ FAILED_SHARDS=()
 for SHARD_ID in "${SHARD_IDS[@]}"; do
     echo -n "   Processing $SHARD_ID... "
     
-    aws dynamodb update-item \
-        --table-name "$TABLE_NAME" \
-        --key "{\"ShardID\": {\"S\": \"$SHARD_ID\"}}" \
-        --update-expression "SET Sticky = :sticky" \
-        --expression-attribute-values "{\":sticky\": {\"N\": \"$STICKY_VALUE\"}}" \
-        --region "$REGION" \
-        --profile "$AWS_PROFILE" \
-        --output json > /dev/null 2>&1
+    if [ "$WORKER_ID" == "NONE" ] || [ "$WORKER_ID" == "none" ]; then
+        # Remove StickyOwner
+        aws dynamodb update-item \
+            --table-name "$TABLE_NAME" \
+            --key "{\"ShardID\": {\"S\": \"$SHARD_ID\"}}" \
+            --update-expression "REMOVE StickyOwner" \
+            --region "$REGION" \
+            --profile "$AWS_PROFILE" \
+            --output json > /dev/null 2>&1
+    else
+        # Set StickyOwner
+        aws dynamodb update-item \
+            --table-name "$TABLE_NAME" \
+            --key "{\"ShardID\": {\"S\": \"$SHARD_ID\"}}" \
+            --update-expression "SET StickyOwner = :owner" \
+            --expression-attribute-values "{\":owner\": {\"S\": \"$WORKER_ID\"}}" \
+            --region "$REGION" \
+            --profile "$AWS_PROFILE" \
+            --output json > /dev/null 2>&1
+    fi
     
     if [ $? -eq 0 ]; then
         echo "✅"
@@ -92,4 +96,3 @@ fi
 
 echo ""
 echo "✅ All shards updated successfully!"
-

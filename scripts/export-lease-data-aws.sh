@@ -39,9 +39,8 @@ if [ $? -eq 0 ]; then
     UNASSIGNED=$(jq '[.Items[] | select((.AssignedTo == null or .AssignedTo.S == "") and (.Checkpoint.S != "SHARD_END"))] | length' "$OUTPUT_FILE" 2>/dev/null || echo "0")
     
     # Show breakdown by sticky status
-    STICKY_10=$(jq '[.Items[] | select(.Sticky != null and .Sticky.N != null and .Sticky.N == "10")] | length' "$OUTPUT_FILE" 2>/dev/null || echo "0")
-    STICKY_20=$(jq '[.Items[] | select(.Sticky != null and .Sticky.N != null and .Sticky.N == "20")] | length' "$OUTPUT_FILE" 2>/dev/null || echo "0")
-    STICKY_NORMAL=$(jq '[.Items[] | select(.Sticky == null or .Sticky.N == null or .Sticky.N == "-1" or .Sticky.N == "0")] | length' "$OUTPUT_FILE" 2>/dev/null || echo "0")
+    STICKY_COUNT=$(jq '[.Items[] | select(.StickyOwner != null and .StickyOwner.S != "")] | length' "$OUTPUT_FILE" 2>/dev/null || echo "0")
+    NORMAL_COUNT=$(jq '[.Items[] | select(.StickyOwner == null or .StickyOwner.S == "")] | length' "$OUTPUT_FILE" 2>/dev/null || echo "0")
     
     echo "   Breakdown by Assignment:"
     echo "   ├─ Active & Assigned: $ACTIVE_ASSIGNED"
@@ -49,9 +48,8 @@ if [ $? -eq 0 ]; then
     echo "   └─ Unassigned (Active): $UNASSIGNED"
     echo ""
     echo "   Breakdown by Sticky Status:"
-    echo "   ├─ Sticky=10 (pinned): $STICKY_10"
-    echo "   ├─ Sticky=20 (release): $STICKY_20"
-    echo "   └─ Normal (rebalancing): $STICKY_NORMAL"
+    echo "   ├─ Sticky (Pinned): $STICKY_COUNT"
+    echo "   └─ Normal (rebalancing): $NORMAL_COUNT"
 else
     echo "❌ Failed to export lease data from table '$TABLE_NAME'"
     echo "   Make sure the table exists and AWS credentials are configured."

@@ -1,11 +1,12 @@
 #!/bin/bash
 
 # Test script to verify sticky persistence
-# Usage: ./test-sticky-persistence.sh <shard_id>
+# Usage: ./test-sticky-persistence.sh <shard_id> [worker_id]
 
 set -e
 
 SHARD_ID="${1:-shardId-000000000001}"
+WORKER_ID="${2:-test-worker-persistence}"
 TABLE_NAME="${APPLICATION_NAME:-sticky-kcl-consumer}"
 AWS_PROFILE="${AWS_PROFILE:-qa}"
 REGION="${AWS_REGION:-us-west-2}"
@@ -14,9 +15,9 @@ echo "🧪 Testing Sticky Persistence for $SHARD_ID"
 echo "============================================"
 echo ""
 
-# Set sticky=10
-echo "1️⃣  Setting sticky=10..."
-./scripts/set-sticky.sh "$SHARD_ID" 10 > /dev/null 2>&1
+# Set sticky owner
+echo "1️⃣  Setting StickyOwner=$WORKER_ID..."
+./scripts/set-sticky.sh "$SHARD_ID" "$WORKER_ID" > /dev/null 2>&1
 echo "   ✅ Set complete"
 echo ""
 
@@ -25,27 +26,26 @@ for i in {1..5}; do
     echo "2️⃣  Check $i/5 (waiting 5 seconds)..."
     sleep 5
     
-    STICKY=$(aws dynamodb get-item \
+    STICKY_OWNER=$(aws dynamodb get-item \
         --table-name "$TABLE_NAME" \
         --key "{\"ShardID\": {\"S\": \"$SHARD_ID\"}}" \
         --region "$REGION" \
         --profile "$AWS_PROFILE" \
-        --output json 2>/dev/null | jq -r '.Item.Sticky.N // "MISSING"')
+        --output json 2>/dev/null | jq -r '.Item.StickyOwner.S // "MISSING"')
     
-    if [ "$STICKY" == "10" ]; then
-        echo "   ✅ Sticky=10 PERSISTED"
+    if [ "$STICKY_OWNER" == "$WORKER_ID" ]; then
+        echo "   ✅ StickyOwner=$WORKER_ID PERSISTED"
     else
-        echo "   ❌ Sticky=$STICKY (EXPECTED 10)"
+        echo "   ❌ StickyOwner=$STICKY_OWNER (EXPECTED $WORKER_ID)"
         echo ""
         echo "============================================"
-        echo "❌ FAILED: Sticky value not persisting!"
-        echo "   The consumer is overwriting the value."
+        echo "❌ FAILED: StickyOwner value not persisting!"
+        echo "   The consumer is overwriting or removing the value."
         exit 1
     fi
 done
 
 echo ""
 echo "============================================"
-echo "✅ SUCCESS: Sticky value persisted across all checks!"
+echo "✅ SUCCESS: StickyOwner value persisted across all checks!"
 echo "   The new consumers are respecting the sticky attribute."
-
